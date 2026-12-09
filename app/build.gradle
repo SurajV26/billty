@@ -1,0 +1,41 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace 'com.transport.biltymaker'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.transport.biltymaker'
+        minSdk 26
+        targetSdk 36
+        versionCode 13
+        versionName '1.10.2'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets.main.assets.srcDir(rootProject.layout.buildDirectory.dir('web-assets'))
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
+    implementation 'androidx.core:core:1.13.0'
+}
+
+tasks.register('buildReact', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'node', 'scripts/build.mjs'
+    inputs.files(rootProject.fileTree('src'), rootProject.file('package-lock.json'), rootProject.file('scripts/build.mjs'))
+    outputs.file(rootProject.layout.buildDirectory.file('web-assets/index.html'))
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('buildReact') }
