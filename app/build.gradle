@@ -9,8 +9,8 @@ android {
         applicationId 'com.transport.biltymaker'
         minSdk 26
         targetSdk 36
-        versionCode 13
-        versionName '1.10.2'
+        versionCode 18
+        versionName '1.13.2'
     }
 
     compileOptions {
@@ -28,7 +28,6 @@ kotlin {
 }
 
 dependencies {
-    implementation 'com.google.android.gms:play-services-auth:22.0.0'
     implementation 'androidx.core:core:1.13.0'
 }
 

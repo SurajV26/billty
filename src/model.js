@@ -22,6 +22,7 @@ export const modes = ['PAID', 'TO PAY', 'TBB', 'COD / DOD'];
 export const parties = ['Transport', 'Consignor', 'Consignee'];
 
 export function goodsText(record) {
+  if (Object.hasOwn(record, 'billTotal')) return { description: 'As Per Bill', instructions: record.instructions?.trim() || '' };
   const count = record.packages?.trim();
   const packing = record.packageType?.trim();
   const weight = record.actualWeight?.trim();
@@ -90,7 +91,7 @@ const textKeys = [
   'date', 'docket', 'from', 'to', 'packages', 'packageType', 'actualWeight', 'chargeable', 'description',
   'insuranceCompany', 'policyNumber', 'insuranceDate', 'insuranceValue', 'invoice', 'size', 'invoiceValue',
   'taxPaidBy', 'truck', 'selection', 'tin', 'waybill', 'mode', 'codAmount', 'freight', 'fov', 'handling',
-  'docketCharge', 'codCharge', 'fuel', 'oda', 'tax', 'instructions', 'receiver', 'receivedDate', 'receivedTime',
+  'docketCharge', 'codCharge', 'fuel', 'oda', 'tax', 'billTotal', 'instructions', 'receiver', 'receivedDate', 'receivedTime',
 ];
 const emptyParty = Object.fromEntries(partyFields.map(([key]) => [key, '']));
 
@@ -98,6 +99,7 @@ export function blankRecord(state) {
   return {
     ...Object.fromEntries(textKeys.map(key => [key, ''])),
     date: today(), docket: nextDocket(state), consignor: { ...emptyParty }, consignee: { ...emptyParty },
+    billTotal: '',
     ...Object.fromEntries(conditions.map(([key]) => [key, false])), goodCondition: false,
   };
 }
@@ -111,6 +113,10 @@ export function toPaise(value) {
 }
 
 export function totals(record) {
+  if (Object.hasOwn(record, 'billTotal')) {
+    const total = toPaise(record.billTotal);
+    return { subtotal: total, total, words: amountWords(total) };
+  }
   const subtotal = charges.reduce((sum, [key]) => sum + toPaise(record[key]), 0);
   const total = subtotal + toPaise(record.tax);
   return { subtotal, total, words: amountWords(total) };
@@ -166,7 +172,7 @@ export function recordErrors(record) {
   if (record.docket && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(record.docket)) {
     errors.docket = 'Use up to 24 letters, numbers, hyphens or underscores.';
   }
-  for (const [key] of [...charges, ['tax'], ['codAmount'], ['invoiceValue'], ['insuranceValue']]) {
+  for (const [key] of [...charges, ['tax'], ['billTotal'], ['codAmount'], ['invoiceValue'], ['insuranceValue']]) {
     if (!moneyPattern.test(record[key] || '')) errors[key] = 'Use up to 9 digits and 2 decimal places.';
   }
   for (const key of ['date', 'receivedDate', 'insuranceDate']) {
@@ -213,6 +219,7 @@ function recordFromBackup(value, defaults) {
     !/^[\w-]{1,64}$/.test(value.id || '')) throw Error('The backup contains an invalid record.');
   const record = { ...defaults, id: value.id };
   for (const key of textKeys) record[key] = typeof value[key] === 'string' ? value[key].slice(0, 3000) : '';
+  if (!Object.hasOwn(value, 'billTotal')) delete record.billTotal;
   for (const side of ['consignor', 'consignee']) {
     record[side] = Object.fromEntries(partyFields.map(([key]) => [key, typeof value[side][key] === 'string' ? value[side][key].slice(0, 1000) : '']));
   }

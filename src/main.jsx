@@ -9,13 +9,13 @@ import '@fontsource-variable/manrope';
 import '@fontsource/kalam/400.css';
 import './style.css';
 import {
-  blankRecord, charges, companyErrors, companyForBilty, conditions, dateLabel, displayDate, docketKey, exportBackup,
+  blankRecord, companyErrors, companyForBilty, conditions, dateLabel, displayDate, docketKey, exportBackup,
   fileName, initialState, isAndroid, loadState, modes, money, nextDocket, parties, partyFields,
   persist, readBackup, recordErrors, reportRange, today, totals,
 } from './model.js';
 import { download, handlePdf, handleReport, prepareCompanyImage } from './files.js';
 import { makeBiltyReport, makePdf, renderBilty } from './pdf.js';
-import { buildSuggestions, matchingSuggestions, packageExamples, reuseDetails } from './suggestions.js';
+import { buildSuggestions, matchingSuggestions } from './suggestions.js';
 
 const navigation = [
   ['home', 'Overview', House, 'Home'],
@@ -28,8 +28,6 @@ const steps = [
   ['Payment', ReceiptIndianRupee], ['Signatures', FileCheck2],
 ];
 const newKey = 'new';
-const quickStep = -1;
-const quickRequired = ['from', 'to', 'consignor.name', 'consignee.name'];
 const rupeeField = { inputMode: 'decimal', max: 12 };
 const shipmentExamples = {
   docket: '0042', from: 'Faridabad (HR)', to: 'Jaipur (RJ)', packages: '12', packageType: 'Carton',
@@ -149,9 +147,42 @@ function RecordsTable({ records, open, edit, remove, filtered, start, compact = 
   </div>;
 }
 
-function Overview({ state, navigate, start, repeat, view, edit }) {
-  const [latest] = state.records;
+function Overview({ state, navigate, start, view, edit }) {
+  const stageRef = useRef(null);
   const draft = state.drafts[newKey];
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let lastUpdate = -Infinity;
+    const update = () => {
+      const bounds = stage.getBoundingClientRect();
+      const hero = stage.querySelector('.hero');
+      const travel = Math.max(1, stage.offsetHeight - hero.offsetHeight);
+      const stickyTop = parseFloat(getComputedStyle(hero).top) || 0;
+      const progress = reduced.matches ? 1 : Math.max(0, Math.min(1, (stickyTop - bounds.top) / travel));
+      stage.style.setProperty('--reveal', progress.toFixed(3));
+      stage.style.setProperty('--card-y', (28 - progress * 28).toFixed(1) + 'px');
+      stage.style.setProperty('--card-turn', (-38 + progress * 38).toFixed(1) + 'deg');
+      stage.style.setProperty('--card-roll', (8 - progress * 8).toFixed(1) + 'deg');
+      stage.style.setProperty('--card-opacity', (.76 + progress * .24).toFixed(3));
+    };
+    const schedule = () => {
+      const now = performance.now();
+      if (now - lastUpdate < 16) return;
+      lastUpdate = now;
+      update();
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', update);
+    reduced.addEventListener?.('change', update);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', update);
+      reduced.removeEventListener?.('change', update);
+    };
+  }, []);
   const stats = [
     [ClipboardList, 'Total bilties', state.records.length, 'lavender'],
     [CalendarDays, 'Today’s bilties', state.records.filter(record => record.date === today()).length, 'green'],
@@ -159,37 +190,34 @@ function Overview({ state, navigate, start, repeat, view, edit }) {
   ];
   return <>
     <PageHeading title="Bilty Dashboard" detail={state.settings.name || 'Create a bilty or open a saved record.'}>
-      {isAndroid && <Button icon={DatabaseBackup} onClick={() => navigate('backup')}>Drive backup</Button>}
+      <Button icon={DatabaseBackup} onClick={() => navigate('backup')}>Phone backup</Button>
     </PageHeading>
-    <div className={'dashboard-actions' + (latest ? ' has-last' : '')}>
-    <section className="hero">
+    <div className="cinematic-stage" ref={stageRef}>
+    <section className="hero cinematic-hero">
       <div className="hero-content">
-        <div className="hero-kicker"><Truck size={15}/>{draft ? 'Draft ' + draft.docket : 'QUICK ENTRY'}</div>
+        <div className="hero-kicker"><Truck size={15}/>{draft ? 'Draft ' + draft.docket : 'NEW BILTY'}</div>
         <h2>{draft ? 'Pick up your draft' : 'Create a bilty'}</h2>
         <p>{draft ? 'Your entered details are ready to continue.' : 'Start with the route, sender and receiver.'}</p>
         <Button icon={draft ? Pencil : Plus} variant="hero-button" onClick={start}>{draft ? 'Resume draft' : 'New Bilty'}</Button>
       </div>
       <div className="hero-art" aria-hidden="true">
+        <div className="bilty-reveal"><div className="bilty-reveal-head"><Truck size={13}/><span>BILTY</span></div>
+          <div className="bilty-reveal-route"><span/><span/></div><div className="bilty-reveal-line"/>
+          <div className="bilty-reveal-line short"/><div className="bilty-reveal-stamp"><Check size={16}/></div></div>
         <div className="glass-drop hero-drop"><FileText size={59} strokeWidth={1.5}/></div>
         <div className="glass-drop check-drop"><Check size={22} strokeWidth={2.5}/></div>
         <div className="glass-drop small-drop"/>
         <div className="glass-drop tiny-drop"/>
       </div>
     </section>
-    {latest && <section className="panel repeat-panel" aria-label="Last shipment">
-      <div className="repeat-meta"><span className="square-icon"><Sparkles size={18}/></span><div>
-        <h2>Last shipment</h2><small>{latest.docket} · {displayDate(latest.date)}</small>
-      </div></div>
-      <div className="repeat-route"><span>{latest.from}</span><ArrowRight size={15}/><span>{latest.to}</span></div>
-      <Button icon={Sparkles} variant="soft" onClick={() => repeat(latest)}>{draft ? 'Fill draft from last' : 'Repeat last bilty'}</Button>
-    </section>}
+    <span className="cinematic-progress" aria-hidden="true"/>
     </div>
-    <section className="stat-grid" aria-label="Bilty totals">
+    <div className="stats-stage"><section className="stat-grid" aria-label="Bilty totals">
       {stats.map(([Icon, label, value, theme]) => <div key={label} className="panel stat-card">
         <span className={'square-icon ' + theme}><Icon size={20} strokeWidth={1.8}/></span>
         <div><p>{label}</p><strong title={String(value)}>{value}</strong></div>
       </div>)}
-    </section>
+    </section></div>
     <div className="overview-grid">
       <section className="panel recent-panel">
         <div className="panel-heading"><div><h2>Recent bilties</h2><p>Latest saved consignment notes</p></div>
@@ -198,7 +226,7 @@ function Overview({ state, navigate, start, repeat, view, edit }) {
         <RecordsTable records={state.records.slice(0, 4)} open={view} edit={edit} start={start} compact/>
       </section>
       <section className="panel quick-panel">
-        <div className="panel-heading"><div><h2>Quick access</h2></div></div>
+        <div className="panel-heading"><div><h2>More options</h2></div></div>
         <button className="quick-link" type="button" onClick={() => navigate('settings')}><span className="square-icon"><Building2 size={18}/></span>
           <span><strong>Company settings</strong><small>{state.settings.name || 'Set up your bilty header'}</small></span><ArrowRight size={16}/>
         </button>
@@ -307,7 +335,7 @@ function CheckField({ label, value, onChange }) {
   return <label className="check-field"><input type="checkbox" checked={value} onChange={event => onChange(event.target.checked)}/><span>{label}</span></label>;
 }
 
-function PartyForm({ side, record, saved, update, errors, compact = false }) {
+function PartyForm({ side, record, saved, update, errors }) {
   const title = side === 'consignor' ? 'Consignor' : 'Consignee';
   const current = record[side];
   const pinFromAddress = !current.pin && current.address?.match(/\b[1-9]\d{5}\b/)?.[0];
@@ -320,32 +348,33 @@ function PartyForm({ side, record, saved, update, errors, compact = false }) {
     })),
   ])), [saved]);
   const renderField = ([key, label, props]) => <Field key={key}
-    {...props} full={!compact && props?.full} name={side + '.' + key}
-    label={compact ? (side === 'consignor' ? 'Sender (consignor)' : 'Receiver (consignee)') :
-      title + (key === 'name' ? ' / ' + label : ' ' + label.toLowerCase())}
+    {...props} name={side + '.' + key}
+    label={title + (key === 'name' ? ' / ' + label : ' ' + label.toLowerCase())}
     value={current[key]} onChange={value => update(side, { ...current, [key]: value })}
     suggestions={options[key]} onSuggestion={item => pick(item.party)}
     example={key === 'name' ? (side === 'consignor' ? 'Mehta Industries' : 'Sharma Traders') : partyExamples[key]}
     hint={key === 'name' && saved.length > 0 ? 'Tap a saved match to fill the party details.' : undefined}
     action={key === 'pin' && pinFromAddress ? { label: 'Use PIN ' + pinFromAddress + ' from address', value: pinFromAddress } : undefined}
     error={errors[side + '.' + key]}/>;
-  if (compact) return renderField(partyFields[0]);
   return <Section icon={Building2} title={title} detail={side === 'consignor' ? 'Sender’s contact and billing details' : 'Recipient’s contact and billing details'}>
-    {saved.length > 0 && <div className="saved-party field"><label htmlFor={side + '-saved'}>Use a saved {side}</label>
+    {saved.length > 0 && <div className="saved-party field"><label htmlFor={side + '-saved'}>Saved {side}</label>
       <div className="select-wrap"><select id={side + '-saved'} value="" onChange={event => {
         const match = saved.find(([id]) => id === event.target.value);
         if (match) pick(match[1]);
-      }}><option value="">Choose from past bilties</option>
+      }}><option value="">Select a saved {side}</option>
         {saved.map(([id, party]) => <option value={id} key={id}>{party.name}{party.city && ' · ' + party.city}{party.gstin && ' · ' + party.gstin}</option>)}</select><ChevronDown size={15}/></div>
     </div>}
     <div className="fields-grid">{partyFields.map(renderField)}</div>
   </Section>;
 }
 
-function Editor({ record, state, errors, step, setStep, update, reuse, review, back, draftFailed }) {
+function Editor({ record, state, errors, step, setStep, update, review, back, draftFailed }) {
   const calculated = totals(record);
-  const quick = step === quickStep;
-  const filled = [record.from, record.to, record.consignor.name, record.consignee.name].filter(value => value?.trim()).length;
+  useEffect(() => {
+    const nav = document.querySelector('.steps');
+    const selected = nav?.querySelector('.selected');
+    if (nav && selected) nav.scrollTo({ left: selected.offsetLeft - nav.offsetLeft - (nav.clientWidth - selected.clientWidth) / 2, behavior: 'smooth' });
+  }, [step]);
   const suggestions = useMemo(() => buildSuggestions(state.records), [state.records]);
   const field = (name, label, props = {}) => <Field {...props} key={name} name={name} label={label}
     example={props.type === 'date' ? dateLabel(today()) : shipmentExamples[name]}
@@ -358,60 +387,18 @@ function Editor({ record, state, errors, step, setStep, update, reuse, review, b
       action: !record.to && record.consignee.city ? { label: 'Use consignee city', value: record.consignee.city } : undefined }),
   ];
   const partyForm = side => <PartyForm key={side} side={side} record={record} saved={suggestions.parties[side]}
-    update={update} errors={errors} compact={quick}/>;
+    update={update} errors={errors}/>;
   const truck = () => field('truck', 'Lorry / truck number', { upper: true, max: 25 });
-  const description = () => field('description', 'Description (said to contain)', { full: true, area: true, max: 450 });
-  const packageType = () => field('packageType', 'Type of packages', { max: 52, suggestions: [...suggestions.fields.packageType, ...packageExamples] });
   return <>
     <button className="back-link" type="button" onClick={back}><ArrowLeft size={16}/> {record.id ? 'Back to records' : 'Back to overview'}</button>
-    <PageHeading title={record.id ? 'Edit Bilty' : 'New Bilty'} detail="Tap a field for an example or a saved suggestion."/>
-    <div className="entry-switch" role="group" aria-label="Bilty entry mode">
-      <Button icon={Sparkles} variant={quick ? 'primary' : 'quiet'} aria-pressed={quick} onClick={() => setStep(quickStep)}>Quick Entry</Button>
-      <Button icon={ClipboardList} variant={quick ? 'quiet' : 'primary'} aria-pressed={!quick} onClick={() => setStep(quick ? 0 : step)}>All fields</Button>
-    </div>
-    {!quick && <nav className="steps" aria-label="Bilty form sections">
+    <PageHeading title={record.id ? 'Edit Bilty' : 'New Bilty'} detail="Fill each section, then preview the PDF."/>
+    <nav className="steps" aria-label="Bilty form sections">
       {steps.map(([label, Icon], i) => <button type="button" key={label} className={i === step ? 'selected' : ''}
         aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}><Icon size={17}/><span>{label}</span></button>)}
-    </nav>}
+    </nav>
+    <p className="mobile-step-label">Step {step + 1} of {steps.length} · {steps[step][0]}</p>
     <div className="editor-layout">
       <div className="form-stack">
-        {quick && <>
-          <section className="panel form-panel quick-entry" aria-label="Shipment basics">
-            <div className="quick-entry-head"><div><h2>Shipment basics</h2><p>Enter the route and the two party names.</p></div>
-              <button type="button" className="docket-badge" onClick={() => setStep(0)} aria-label="Edit docket and date">
-                <FileText size={15}/><span>{record.docket || '—'} · {dateLabel(record.date) || 'Set date'}</span><Pencil size={12}/>
-              </button>
-            </div>
-            <div className="fields-grid">{route}</div>
-            <div className="fields-grid quick-party-grid">{['consignor', 'consignee'].map(partyForm)}</div>
-          </section>
-          <details className="panel quick-details">
-            <summary><span className="square-icon"><Package size={18}/></span><span><strong>Truck, goods & freight</strong><small>Optional shipment details</small></span><ChevronDown size={16}/></summary>
-            <div className="fields-grid">
-              {truck()}
-              {field('packages', 'Number of packages', { inputMode: 'numeric', max: 12 })}
-              {packageType()}
-              {field('actualWeight', 'Actual weight', { inputMode: 'decimal', max: 14 })}
-              {description()}
-              {field('mode', 'Payment mode', { options: modes })}
-              {field('freight', 'Freight', { ...rupeeField, prefix: '₹' })}
-              {record.mode === 'COD / DOD' && field('codAmount', 'COD / DOD amount', { ...rupeeField, prefix: '₹' })}
-            </div>
-          </details>
-        </>}
-        {(quick || step === 0) && !record.id && state.records.length > 0 && <Section icon={Sparkles} title="Fill from a past bilty"
-          detail="Reuse the route, parties, vehicle, goods description and payment mode in empty fields.">
-          <div className="reuse-controls"><div className="field"><label htmlFor="reuse-bilty">Choose a saved bilty</label>
-            <div className="select-wrap"><select id="reuse-bilty" value="" onChange={event => {
-              const saved = state.records.find(item => item.id === event.target.value);
-              if (saved) reuse(saved);
-            }}><option value="">Select docket and route</option>
-              {state.records.map(item => <option key={item.id} value={item.id}>
-                {item.docket} · {item.from} to {item.to} · {item.consignee.name}
-              </option>)}
-            </select><ChevronDown size={15}/></div>
-          </div><Button variant="soft" icon={Sparkles} onClick={() => reuse(state.records[0])}>Use last bilty</Button></div>
-        </Section>}
         {step === 0 && <Section icon={MapPin} title="Shipment details" detail="Docket number, date and transport route">
           <div className="fields-grid">
             {field('date', 'Bilty date', { type: 'date', required: true })}
@@ -421,15 +408,9 @@ function Editor({ record, state, errors, step, setStep, update, reuse, review, b
         </Section>}
         {step === 1 && ['consignor', 'consignee'].map(partyForm)}
         {step === 2 && <>
-          <Section icon={Package} title="Goods details" detail="Packages, weight and description">
-            <div className="fields-grid">
-              {field('packages', 'Number of packages', { inputMode: 'numeric', max: 12 })}
-              {packageType()}
-              {field('actualWeight', 'Actual weight', { inputMode: 'decimal', max: 14 })}
-              {field('chargeable', 'Chargeable weight', { inputMode: 'decimal', max: 14,
-                action: !record.chargeable && record.actualWeight ? { label: 'Use actual weight (' + record.actualWeight + ' kg)', value: record.actualWeight } : undefined })}
-              {description()}
-            </div>
+          <Section icon={Package} title="Goods details" detail="Goods details will appear as shown on the bill.">
+            <div className="as-per-bill"><span className="square-icon green"><FileCheck2 size={20}/></span>
+              <div><strong>As Per Bill</strong><p>Packages, weight and description follow the bill.</p></div></div>
           </Section>
           <Section icon={ShieldCheck} title="Insurance details">
             <div className="fields-grid">
@@ -448,7 +429,7 @@ function Editor({ record, state, errors, step, setStep, update, reuse, review, b
               {field('taxPaidBy', 'Service tax paid by', { options: parties })}
               {field('selection', 'Transport / consignor / consignee', { options: parties })}
               {field('tin', 'TIN number', { upper: true, max: 35 })}
-              {field('waybill', 'Way bill number', { upper: true, max: 55 })}
+              {field('waybill', 'E-way bill number', { upper: true, max: 55 })}
             </div>
           </Section>
         </>}
@@ -460,12 +441,14 @@ function Editor({ record, state, errors, step, setStep, update, reuse, review, b
             {record.mode && <button type="button" className="text-button clear-mode" onClick={() => update('mode', '')}>Clear selection</button>}
             {record.mode === 'COD / DOD' && <div className="fields-grid cod-field">{field('codAmount', 'COD / DOD collection amount', { ...rupeeField, prefix: '₹' })}</div>}
           </Section>
-          <Section icon={ReceiptIndianRupee} title="Charges" detail="Amounts in Indian rupees">
-            <div className="fields-grid">{[...charges, ['tax', 'S.TAX']].map(([name, label]) => field(name, label, { ...rupeeField, prefix: '₹' }))}</div>
-            <div className="totals-card"><div><span>Total</span><strong>{money(calculated.subtotal)}</strong></div>
-              <div><span>Grand total</span><strong>{money(calculated.total)}</strong></div>
-              <p>{calculated.words}</p>
-            </div>
+          <Section icon={ReceiptIndianRupee} title="Charges" detail="Individual charges follow the bill.">
+            <div className="as-per-bill"><span className="square-icon green"><FileCheck2 size={20}/></span>
+              <div><strong>As Per Bill</strong><p>Enter only the total amount from the bill.</p></div></div>
+            <div className="fields-grid bill-total-field"><Field name="billTotal" label="Total amount (₹)" full
+              inputMode="decimal" prefix="₹" max={12} placeholder="Amount from the bill"
+              value={Object.hasOwn(record, 'billTotal') ? record.billTotal : (calculated.total / 100).toFixed(2)}
+              onChange={value => update('billTotal', value)} error={errors.billTotal}/></div>
+            {!!calculated.total && <p className="total-words">{calculated.words}</p>}
             <div className="fields-grid">{field('instructions', 'Instructions', { full: true, area: true, max: 280 })}</div>
           </Section>
         </>}
@@ -483,19 +466,13 @@ function Editor({ record, state, errors, step, setStep, update, reuse, review, b
             </div>
           </Section>
         </>}
-        {quick ? <div className="quick-action panel">
-          <div className="quick-progress"><strong>{filled === 4 ? 'Basics complete' : filled + ' of 4 basics filled'}</strong>
-            <progress value={filled} max={4} aria-label="Shipment basics filled"/>
-          </div>
-          <Button icon={Eye} variant="primary" onClick={review}>Preview PDF</Button>
-        </div> : <div className="form-actions">
+        <div className="form-actions">
           {step > 0 ? <Button icon={ArrowLeft} onClick={() => setStep(step - 1)}>Previous</Button> :
             <Button variant="quiet" onClick={back}>Close</Button>}
-          <div>
-            {step < steps.length - 1 && <Button onClick={() => setStep(step + 1)}>Next section</Button>}
-            <Button icon={Eye} variant="primary" onClick={review}>Preview PDF</Button>
-          </div>
-        </div>}
+          <div>{step < steps.length - 1 ?
+            <Button variant="primary" onClick={() => setStep(step + 1)}>Next · {steps[step + 1][0]} <ArrowRight size={16}/></Button> :
+            <Button icon={Eye} variant="primary" onClick={review}>Preview PDF</Button>}</div>
+        </div>
       </div>
       <aside className="panel form-summary">
         <div className="form-section-heading"><span className="square-icon"><FileText size={19}/></span><div><h2>Bilty summary</h2><p>{draftFailed ? 'Draft could not be saved' : 'Changes saved as a draft'}</p></div></div>
@@ -596,94 +573,18 @@ function Settings({ settings, save, notify, next }) {
 
 function Backup({ state, notify, confirm, restore }) {
   const [loading, setLoading] = useState(false);
-  const [driveBusy, setDriveBusy] = useState(false);
-  const [driveStatus, setDriveStatus] = useState(null);
-  const [gmail, setGmail] = useState('');
-  const [documentStatus, setDocumentStatus] = useState(null);
-  const [documentBusy, setDocumentBusy] = useState(false);
-  const drive = isAndroid && typeof window.BiltyAndroid.driveCommand === 'function' ? window.BiltyAndroid : null;
-  const backupDocument = isAndroid && typeof window.BiltyAndroid.backupDocumentCommand === 'function' ? window.BiltyAndroid : null;
 
-  function reviewBackup(raw, onRestored) {
+  function reviewBackup(raw) {
     const backup = readBackup(raw, state);
     confirm({
       title: 'Restore this backup?',
       detail: 'This imports ' + backup.records.length + ' saved ' + (backup.records.length === 1 ? 'bilty' : 'bilties') +
         ' and applies the backup’s company settings. Existing bilties with the same docket are kept.',
       action: 'Restore backup',
-      run: () => {
-        if (restore(backup)) onRestored?.();
-      },
+      run: () => restore(backup),
     });
   }
 
-  useEffect(() => {
-    if (!drive) return;
-    const refresh = () => setDriveStatus(JSON.parse(drive.driveStatus()));
-    function completed(event) {
-      setDriveBusy(false);
-      refresh();
-      const result = event.detail;
-      try {
-        if (result.restore) {
-          const chunks = [];
-          let chunk;
-          for (let offset = 0; (chunk = drive.driveRestoreChunk(offset)); offset += chunk.length) chunks.push(chunk);
-          reviewBackup(chunks.join(''), () => {
-            if (JSON.parse(drive.driveStatus()).awaitingRestore) driveCommand('restore-complete');
-          });
-        } else if (result.message) notify(result.message, result.error ? 'error' : 'success');
-      } catch (error) { notify(error.message, 'error'); }
-    }
-    refresh();
-    window.addEventListener('bilty-drive', completed);
-    const timer = setInterval(refresh, 10000);
-    return () => {
-      window.removeEventListener('bilty-drive', completed);
-      clearInterval(timer);
-    };
-  }, [drive, state]);
-
-  useEffect(() => {
-    if (!backupDocument) return;
-    function refresh() {
-      setDocumentStatus(JSON.parse(backupDocument.backupDocumentStatus()));
-      const raw = backupDocument.takeBackupDocumentResult();
-      if (!raw) return;
-      setDocumentBusy(false);
-      const result = JSON.parse(raw);
-      try {
-        if (result.restore) {
-          const chunks = [];
-          let chunk;
-          for (let offset = 0; (chunk = backupDocument.backupDocumentChunk(offset)); offset += chunk.length) chunks.push(chunk);
-          reviewBackup(chunks.join(''), () => documentCommand('restored'));
-        } else if (result.message) notify(result.message, result.error ? 'error' : 'success');
-      } catch (error) { notify(error.message, 'error'); }
-    }
-    window.addEventListener('bilty-backup-document', refresh);
-    const timer = setInterval(refresh, 10000);
-    refresh();
-    return () => {
-      window.removeEventListener('bilty-backup-document', refresh);
-      clearInterval(timer);
-    };
-  }, [backupDocument, state]);
-
-  function documentCommand(command) {
-    setDocumentBusy(true);
-    backupDocument.backupDocumentCommand(command);
-  }
-
-  function driveCommand(command) {
-    setDriveBusy(true);
-    drive.driveCommand(command);
-  }
-  function connectGmail(event) {
-    event.preventDefault();
-    setDriveBusy(true);
-    drive.driveConnect(gmail.trim());
-  }
   async function exportFile() {
     const name = 'Bilty_Backup_' + today() + '.json';
     try {
@@ -709,56 +610,7 @@ function Backup({ state, notify, confirm, restore }) {
     finally { setLoading(false); }
   }
   return <>
-    <PageHeading title="Backup & Restore" detail="Keep a copy of your local data or move your records to another phone."/>
-    {documentStatus && <div className="drive-backup-panel">
-      <Section icon={DatabaseBackup} title="Google Drive backup" detail={documentStatus.linked ? documentStatus.name : 'Save a backup in your own Drive, or pick a backup you already saved.'}>
-        {!documentStatus.linked && <>
-          <p className="form-hint">In the file picker, open the menu and choose <strong>Drive</strong> and your Google account.</p>
-          <p className="form-hint">If your account is missing, add it in the Google Drive app and come back here.</p>
-          <div className="logo-actions">
-            <Button variant="primary" disabled={documentBusy} onClick={() => documentCommand('create')}>Create Drive backup</Button>
-            <Button disabled={documentBusy} onClick={() => documentCommand('open')}>Open existing backup</Button>
-          </div>
-        </>}
-        {documentStatus.linked && <>
-          <p className="form-hint">This file updates automatically when Android can run the backup. Drive handles syncing it to your account.</p>
-          {documentStatus.lastSaved > 0 && <p className="form-hint">File last updated · {new Date(documentStatus.lastSaved).toLocaleString()}</p>}
-          {documentStatus.issue && <p className="field-error" role="status">{documentStatus.issue}</p>}
-          <div className="logo-actions">
-            <Button variant="primary" disabled={documentBusy} onClick={() => documentCommand('save')}>Back up now</Button>
-            <Button disabled={documentBusy} onClick={() => documentCommand('restore')}>Restore from backup file</Button>
-            <Button variant="quiet" disabled={documentBusy} onClick={() => documentCommand('disconnect')}>Disconnect file</Button>
-          </div>
-        </>}
-        {documentBusy && <p className="form-hint" role="status">Opening backup…</p>}
-      </Section>
-    </div>}
-    {driveStatus && (!backupDocument || driveStatus.email) && <div className="drive-backup-panel">
-      <Section icon={DatabaseBackup} title="Gmail and Google Drive" detail={driveStatus.email || 'Enter the Google account email already on this phone, then allow access on Google’s screen.'}>
-        {!driveStatus.email && <form className="gmail-form" onSubmit={connectGmail}>
-          <label className="field"><span>Gmail address</span><input type="email" placeholder="you@gmail.com" autoComplete="email"
-            value={gmail} maxLength={254} required disabled={driveBusy} onChange={event => setGmail(event.target.value)}/></label>
-          <button className="button primary" type="submit" disabled={driveBusy}>Connect Gmail</button>
-        </form>}
-        {driveStatus.email && <p className="form-hint">{driveStatus.awaitingRestore ? 'Restore your existing Drive backup to start automatic backup on this phone.' :
-          driveStatus.automatic ? 'Automatic backup is on' : 'Automatic backup is paused'}</p>}
-        {driveStatus.lastSaved > 0 && <p className="form-hint">Last saved in Drive · {new Date(driveStatus.lastSaved).toLocaleString()}</p>}
-        {driveStatus.issue && <p className="field-error" role="status">{driveStatus.issue}</p>}
-        {driveBusy && <p className="form-hint" role="status">Working with Google Drive…</p>}
-        <div className="logo-actions" style={{ marginTop: 10 }}>
-          {driveStatus.email && <>
-            {driveStatus.awaitingRestore ? <Button variant="primary" disabled={driveBusy} onClick={() => driveCommand('restore')}>Restore from Drive</Button> : <>
-              <Button variant="primary" disabled={driveBusy} onClick={() => driveCommand('save')}>Back up now</Button>
-              <Button disabled={driveBusy} onClick={() => driveCommand('restore')}>Restore from Drive</Button>
-              <Button disabled={driveBusy} onClick={() => driveCommand(driveStatus.automatic ? 'disable' : 'enable')}>
-                {driveStatus.automatic ? 'Pause automatic backup' : 'Resume automatic backup'}
-              </Button>
-            </>}
-            <Button variant="quiet" disabled={driveBusy} onClick={() => driveCommand('disconnect')}>Disconnect</Button>
-          </>}
-        </div>
-      </Section>
-    </div>}
+    <PageHeading title="Backup & Restore" detail="Save a copy in your phone storage or restore a saved file."/>
     <div className="backup-grid">
       <Section icon={ArrowDownToLine} title="Export a backup" detail="Save your company profile, signature image and all saved bilties in one JSON file.">
         <div className="backup-summary"><Folder size={17}/><span>{state.records.length} saved {state.records.length === 1 ? 'bilty' : 'bilties'}</span></div>
@@ -769,7 +621,7 @@ function Backup({ state, notify, confirm, restore }) {
           <input type="file" accept=".json,application/json" onChange={importFile} disabled={loading}/></label>
       </Section>
     </div>
-    <div className="info-banner"><ShieldCheck size={20}/><p>Uninstalling the app can remove local data. Keep a backup file somewhere you can access after changing phones.</p></div>
+    <div className="info-banner"><ShieldCheck size={20}/><p>Records stay in this phone’s app storage. Save a backup in Downloads before uninstalling or changing phones.</p></div>
   </>;
 }
 
@@ -873,7 +725,7 @@ function App() {
   const [storageIssue, setStorageIssue] = useState(loaded.error);
   const [page, setPage] = useState('home');
   const [record, setRecord] = useState(null);
-  const [step, setStep] = useState(quickStep);
+  const [step, setStep] = useState(0);
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null);
   const [filter, setFilter] = useState({ query: '', date: '' });
@@ -907,28 +759,19 @@ function App() {
       notify(error.message || 'Could not save data on this device.', 'error');
       return false;
     }
-    if (isAndroid && (next.records !== state.records || next.settings !== state.settings)) {
-      window.BiltyAndroid.queueDriveBackup?.();
-    }
     return true;
   }
   function goStep(index) {
     setStep(index);
     window.scrollTo(0, 0);
   }
-  function openEditor(existing = null, source = null) {
+  function openEditor(existing = null) {
     const savedDraft = state.drafts[existing?.id || newKey];
     const base = savedDraft || existing || blankRecord(state);
-    const updates = source ? reuseDetails(base, source) : {};
-    const editorRecord = { ...base, ...updates };
-    let failed = false;
-    if (Object.keys(updates).length) {
-      failed = !commit({ ...state, drafts: { ...state.drafts, [editorRecord.id || newKey]: editorRecord } });
-    }
-    setRecord(editorRecord);
-    setDraftFailed(failed);
+    setRecord(base);
+    setDraftFailed(false);
     setErrors({});
-    goStep(quickStep);
+    goStep(0);
     navigate('editor');
   }
   function applyDraft(updates) {
@@ -938,14 +781,6 @@ function App() {
     const saved = commit({ ...state, drafts: { ...state.drafts, [record.id || newKey]: updated } });
     setDraftFailed(!saved);
     return saved;
-  }
-  function reuseBilty(savedBilty) {
-    const updates = reuseDetails(record, savedBilty);
-    if (!Object.keys(updates).length) {
-      notify('No matching empty fields to fill.');
-      return;
-    }
-    if (applyDraft(updates)) notify('Filled empty fields from bilty ' + savedBilty.docket + '.');
   }
   async function review() {
     if (reviewing) return;
@@ -960,8 +795,7 @@ function App() {
     const first = Object.keys(issues)[0];
     if (first) {
       setErrors(issues);
-      const destination = step === quickStep && quickRequired.includes(first) ? quickStep :
-        first.includes('.') ? 1 : ['date', 'docket', 'from', 'to'].includes(first) ? 0 :
+      const destination = first.includes('.') ? 1 : ['date', 'docket', 'from', 'to'].includes(first) ? 0 :
         ['insuranceDate', 'insuranceValue', 'invoiceValue'].includes(first) ? 2 : first === 'receivedDate' ? 4 : 3;
       goStep(destination);
       requestAnimationFrame(() => document.getElementById('input-' + first)?.focus());
@@ -1049,10 +883,10 @@ function App() {
       <main className="content">
         {storageIssue && <div className="info-banner error-banner"><ShieldCheck size={19}/><p>Local records could not be opened. Use Backup & Restore to recover from a saved backup.</p></div>}
         {page === 'home' && <Overview state={state} navigate={navigate} start={() => openEditor()}
-          repeat={item => openEditor(null, item)} view={showBilty} edit={openEditor}/>}
+          view={showBilty} edit={openEditor}/>}
         {page === 'records' && <Records state={state} filter={filter} setFilter={setFilter} start={() => openEditor()} view={showBilty} edit={openEditor} remove={deleteRecord} notify={notify}/>}
         {page === 'editor' && <Editor record={record} state={state} errors={errors} step={step} setStep={goStep}
-          update={(key, value) => applyDraft({ [key]: value })} reuse={reuseBilty} review={review} back={back} draftFailed={draftFailed}/>}
+          update={(key, value) => applyDraft({ [key]: value })} review={review} back={back} draftFailed={draftFailed}/>}
         {page === 'preview' && <Preview data={preview} back={back} edit={() => preview.pending ? back() : openEditor(preview.record)}
           save={saveRecord} notify={notify} busy={busy} setBusy={setBusy}/>}
         {page === 'settings' && <Settings settings={state.settings} next={nextDocket(state)} notify={notify} save={settings => {

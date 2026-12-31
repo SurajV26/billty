@@ -1,10 +1,7 @@
-const reusableFields = ['from', 'to', 'truck', 'packageType', 'description', 'mode'];
-const suggestedFields = ['from', 'to', 'truck', 'packageType', 'description', 'insuranceCompany', 'instructions'];
+const suggestedFields = ['from', 'to', 'truck', 'insuranceCompany', 'instructions'];
 const sides = ['consignor', 'consignee'];
 
-export const packageExamples = ['Carton', 'Bag', 'Wooden crate', 'Pallet', 'Loose'];
 const normalize = value => (value || '').trim().toLowerCase();
-const isFilled = value => Boolean(value?.trim());
 
 export function buildSuggestions(records) {
   const fields = Object.fromEntries(suggestedFields.map(key => [key, new Map()]));
@@ -29,7 +26,6 @@ export function buildSuggestions(records) {
     parties: Object.fromEntries(sides.map(side => [side, Array.from(parties[side].entries())])),
   };
 }
-
 export function matchingSuggestions(items, value) {
   const query = normalize(value);
   const prefix = [];
@@ -50,23 +46,4 @@ export function matchingSuggestions(items, value) {
     selected.add(key);
     return true;
   }).slice(0, 5);
-}
-
-export function reuseDetails(record, saved) {
-  const updates = {};
-  for (const key of reusableFields) {
-    if (!isFilled(record[key]) && isFilled(saved[key])) updates[key] = saved[key];
-  }
-
-  for (const side of sides) {
-    const current = record[side];
-    const previous = saved[side];
-    if (!previous || !current) continue;
-    const conflicts = ['name', 'gstin', 'city'].some(key =>
-      isFilled(current[key]) && isFilled(previous[key]) && normalize(current[key]) !== normalize(previous[key]));
-    if (conflicts) continue;
-    const filled = Object.entries(previous).filter(([key, value]) => !isFilled(current[key]) && isFilled(value));
-    if (filled.length) updates[side] = { ...current, ...Object.fromEntries(filled) };
-  }
-  return updates;
 }

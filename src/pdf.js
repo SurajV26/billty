@@ -186,7 +186,8 @@ export async function renderBilty(record, pageResolution = resolution) {
     loadImage(company.logo), loadImage(company.signature), document.fonts.load('400 16px "Kalam"', 'Aa012 Ā हिन्दी'),
   ]);
   const calculated = totals(record);
-  const hasCharges = [...charges, ['tax']].some(([key]) => record[key] !== '' && record[key] != null);
+  const asPerBill = Object.hasOwn(record, 'billTotal');
+  const hasCharges = asPerBill ? record.billTotal !== '' : [...charges, ['tax']].some(([key]) => record[key] !== '' && record[key] != null);
   const headerStart = 15;
   const partyStart = 80;
   const goodsStart = 179;
@@ -280,16 +281,18 @@ export async function renderBilty(record, pageResolution = resolution) {
   rule(0, goodsCaptionEnd, formWidth, goodsCaptionEnd);
   rule(0, packageEnd, goodsEnd, packageEnd, .82);
   packageCols.forEach(([x, nextX, caption, value]) => {
-    if (x) rule(x, goodsStart, x, packageEnd);
+    if (x) rule(x, goodsStart, x, asPerBill ? goodsCaptionEnd : packageEnd);
     label(caption, x + 2, goodsStart, nextX - x - 4, goodsCaptionEnd - goodsStart, { align: 'center' });
-    paragraph(value, x + 4, goodsCaptionEnd + 4, nextX - x - 8, packageEnd - goodsCaptionEnd - 8,
+    if (!asPerBill) paragraph(value, x + 4, goodsCaptionEnd + 4, nextX - x - 8, packageEnd - goodsCaptionEnd - 8,
       { size: 11, min: 7, align: 'center', center: true });
   });
+  if (asPerBill) entry('As Per Bill', 5, goodsCaptionEnd + 4, goodsEnd - 10, packageEnd - goodsCaptionEnd - 8,
+    { size: 18, min: 16, align: 'center' });
   rule(goodsEnd, goodsStart, goodsEnd, bottomStart, .85);
   rule(chargesStart, goodsStart, chargesStart, formHeight, .92);
-  label('Description (Said to Contain)', goodsEnd + 4, goodsStart, chargesStart - goodsEnd - 8,
+  label(asPerBill ? 'Description (Refer to Bill)' : 'Description (Said to Contain)', goodsEnd + 4, goodsStart, chargesStart - goodsEnd - 8,
     goodsCaptionEnd - goodsStart, { align: 'center' });
-  paragraph(goods.description, goodsEnd + 6, goodsCaptionEnd + 5, chargesStart - goodsEnd - 12,
+  if (!asPerBill) paragraph(goods.description, goodsEnd + 6, goodsCaptionEnd + 5, chargesStart - goodsEnd - 12,
     paymentStart - goodsCaptionEnd - 9, { size: 11.3, min: 6.1 });
 
   const detailSplit = 166;
@@ -315,7 +318,7 @@ export async function renderBilty(record, pageResolution = resolution) {
   rule(0, 312, detailSplit, 312);
   rule(0, 330, detailSplit, 330);
   inline('TIN No.', record.tin, 4, 312, detailSplit - 8, 18, 38);
-  inline('Way Bill No.', record.waybill, 4, 330, detailSplit - 8, 18, 54);
+  inline(asPerBill ? 'E-Way Bill No.' : 'Way Bill No.', record.waybill, 4, 330, detailSplit - 8, 18, 54);
 
   const paymentW = chargesStart - goodsEnd;
   const paymentLabelW = 72;
@@ -348,21 +351,38 @@ export async function renderBilty(record, pageResolution = resolution) {
   rule(amountsX, 229, amountsX, bottomStart);
   rule(instructionsX, 229, instructionsX, bottomStart);
   label('CHARGES', chargesStart + 4, 229, heads[0] - 8, 13);
-  label('FREIGHT', amountsX + 3, 229, heads[1] - 6, 13, { align: 'center' });
+  label(asPerBill ? 'AMOUNT' : 'FREIGHT', amountsX + 3, 229, heads[1] - 6, 13, { align: 'center' });
   label('INSTRUCTIONS', instructionsX + 3, 229, heads[2] - 6, 13, { align: 'center' });
-  const rows = [
-    ...charges.map(([key, name]) => [name, cash(record[key]), false]),
-    ['Total', hasCharges ? amount.format(calculated.subtotal / 100) : '', true],
-    ['S.TAX', cash(record.tax), false],
-    ['Grand Total', hasCharges ? amount.format(calculated.total / 100) : '', true],
-  ];
-  const rowHeight = (bottomStart - 242) / rows.length;
-  rows.forEach(([caption, value, bold], i) => {
-    const y = 242 + i * rowHeight;
-    if (i) rule(chargesStart, y, instructionsX, y, bold ? .78 : .52);
-    label(caption.toUpperCase(), chargesStart + 3, y, heads[0] - 6, rowHeight, { size: 7.15 });
-    entry(value, amountsX + 3, y, heads[1] - 6, rowHeight, { size: 8.4, min: 5.9, bold, align: 'right' });
-  });
+  if (asPerBill) {
+    const totalStart = 326;
+    const captions = [...charges.map(([, name]) => name), 'S.TAX'];
+    const rowHeight = (totalStart - 242) / captions.length;
+    captions.forEach((caption, i) => {
+      const y = 242 + i * rowHeight;
+      if (i) rule(chargesStart, y, amountsX, y, .52);
+      label(caption.toUpperCase(), chargesStart + 3, y, heads[0] - 6, rowHeight, { size: 7.15 });
+    });
+    paragraph('As\nPer\nBill', amountsX + 3, 246, heads[1] - 6, totalStart - 250,
+      { size: 14, min: 12, align: 'center', center: true, guide: 22 });
+    rule(chargesStart, totalStart, instructionsX, totalStart, .9);
+    label('TOTAL', chargesStart + 3, totalStart, heads[0] - 6, bottomStart - totalStart, { size: 8, bold: true });
+    entry(hasCharges ? amount.format(calculated.total / 100) : '', amountsX + 3, totalStart,
+      heads[1] - 6, bottomStart - totalStart, { size: 9, min: 6.5, bold: true, align: 'right' });
+  } else {
+    const rows = [
+      ...charges.map(([key, name]) => [name, cash(record[key]), false]),
+      ['Total', hasCharges ? amount.format(calculated.subtotal / 100) : '', true],
+      ['S.TAX', cash(record.tax), false],
+      ['Grand Total', hasCharges ? amount.format(calculated.total / 100) : '', true],
+    ];
+    const rowHeight = (bottomStart - 242) / rows.length;
+    rows.forEach(([caption, value, bold], i) => {
+      const y = 242 + i * rowHeight;
+      if (i) rule(chargesStart, y, instructionsX, y, bold ? .78 : .52);
+      label(caption.toUpperCase(), chargesStart + 3, y, heads[0] - 6, rowHeight, { size: 7.15 });
+      entry(value, amountsX + 3, y, heads[1] - 6, rowHeight, { size: 8.4, min: 5.9, bold, align: 'right' });
+    });
+  }
   paragraph(goods.instructions, instructionsX + 4, 245, heads[2] - 8, bottomStart - 249, { size: 8.1, min: 5.6 });
 
   const termsEnd = 137;

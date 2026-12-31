@@ -21,7 +21,7 @@ const notices = await Promise.all(packages.map(async name => {
   const license = await readFile('node_modules/' + name + '/LICENSE', 'utf8');
   return name + '\n' + license;
 }));
-const html = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+const html = '<!doctype html><html lang="en-IN"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   '<meta name="theme-color" content="#eff5ff">' +
   '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; base-uri \'none\'; form-action \'none\'">' +
